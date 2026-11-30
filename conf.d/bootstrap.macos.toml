@@ -9,6 +9,9 @@
 "brew-cask:spotify" = "latest"
 "brew-cask:visual-studio-code" = "latest"
 
+[env]
+COLIMA_HOME = "$HOME/.config/colima"
+
 [bootstrap.services.colima]
 scope = "user"
 command = "colima start -f"

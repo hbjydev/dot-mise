@@ -1,0 +1,43 @@
+# vim:ft=yaml
+---
+cpu: 2
+disk: 256
+memory: 16
+arch: aarch64
+runtime: docker
+modelRunner: docker
+hostname: colima
+
+kubernetes:
+  enabled: false
+
+autoActivate: true
+
+network:
+  address: false
+  mode: shared
+  interface: en0
+  preferredRoute: false
+  dns: null
+  dnsHosts: {}
+  hostAddresses: false
+  gatewayAddress: 192.168.5.2
+
+forwardAgent: false
+docker: {}
+vmType: '{% if os() == "macos" %}vz{% elif os() == "linux" %}qemu{% endif %}'
+portForwarder: ssh
+rosetta: true
+binfmt: true
+nestedVirtualization: false
+mountType: '{% if os() == "macos" %}virtiofs{% elif os() == "linux" %}sshfs{% endif %}'
+mountInotify: false
+cpuType: ""
+provision: null
+sshConfig: false
+sshPort: 0
+mounts: []
+diskImage: ""
+forceDiskImage: false
+rootDisk: 20
+env: {}
