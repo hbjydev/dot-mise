@@ -9,7 +9,9 @@
       "allowedDomains": [
         "api.github.com",
         "github.com",
-        "atlassian.net"
+        "atlassian.net",
+        "mise.jdx.dev",
+        "mise-versions.jdx.dev"
       ]
     }
   },
