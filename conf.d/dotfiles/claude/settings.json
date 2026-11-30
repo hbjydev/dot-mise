@@ -4,6 +4,26 @@
   "tui": "fullscreen",
   "sandbox": {
     "enabled": true,
-    "enableWeakerNetworkIsolation": true
+    "enableWeakerNetworkIsolation": true,
+    "network": {
+      "allowedDomains": [
+        "api.github.com",
+        "github.com",
+        "atlassian.net"
+      ]
+    }
+  },
+
+  "enabledPlugins": {
+    "mattpocock-skills@claude-plugins-official": true
+  },
+
+  "hooks": {
+    "SessionStart": [{
+      "hooks": [{
+        "type": "command",
+        "command": "[ -n \"$CLAUDE_ENV_FILE\" ] && echo 'eval \"$(mise hook-env -s bash)\"' >> \"$CLAUDE_ENV_FILE\"; true"
+      }]
+    }]
   }
 }
