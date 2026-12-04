@@ -1,0 +1,4 @@
+# vim:ft=toml
+  
+[settings.proxy]
+enable = true

@@ -5,8 +5,11 @@
 
 [dotfiles]
 # Misc tool config
-"~/.config" = { source = "dotfiles/config", mode = "copy", exclude = ["*.tmpl"] }
+"~/.config" = { source = "dotfiles/config", mode = "copy", exclude = ["*.tmpl", "*.shr"] }
 "~/.config/**/*" = { source = "dotfiles/config/**/*.tmpl", mode = "template" }
+
+"~/.config/pitchfork/config.toml/shared" = { source = "dotfiles/config/pitchfork/config.toml.shr", merge = true, template = "tera" }
+
 "~/.local/bin/*" = { source = "dotfiles/local/bin/*", mode = "copy", permissions = "744" }
 
 # Agentic tool config
