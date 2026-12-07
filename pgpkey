@@ -1,0 +1,152 @@
+#!/usr/bin/env -S usage bash
+#USAGE name "PGP Key maintenance tool"
+#USAGE bin "pgpkey"
+#USAGE about "Create, back up and verify an OpenPGP key held in sq's keystore and a 1Password item."
+#USAGE
+#USAGE cmd "setup" help="generate a key, protect it with a 1Password-generated password, back it up" {
+#USAGE   flag "-n --name <name>" help="user ID name (default: git config user.name)"
+#USAGE   flag "-e --email <email>" help="user ID email (default: git config user.email)"
+#USAGE   flag "-C --cert-expiry <expiry>" help="how long until the primary key expires" default="2y"
+#USAGE   flag "-S --subkey-expiry <expiry>" help="how long until the primary key expires" default="1y"
+#USAGE }
+#USAGE cmd "backup" help="re-export the key into the item (after expiry changes, rotation, etc.)"
+#USAGE cmd "verify" help="restore from 1Password into a throwaway sq home and prove it works"
+#USAGE
+#USAGE flag "-v --vault <vault>" help="1Password vault name (required)" global=#true required=#true
+#USAGE flag "-i --item <item>" help="1Password item title (required)" global=#true required=#true
+set -eu
+
+section="Key material"
+ref="op://$usage_vault/$usage_item"
+
+die() { echo "pgp-key: $*" >&2; exit 1; }
+say() { echo "==> $*" >&2; }
+
+command -v sq >/dev/null || die "sq not found"
+command -v op >/dev/null || die "op not found"
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT INT TERM
+
+password() { op read --no-newline "$ref/password"; }
+
+# sq reads the password from stdin so it never touches disk or argv.
+sq_pw() { password | sq --password-file /dev/stdin "$@"; }
+
+fingerprint() { op read --no-newline "$ref/$section/fingerprint"; }
+
+revocation_cert() {
+	keystore=$(sq config inspect paths 2>/dev/null | sed -n '/^ - key store$/{n;s/^ *- //p;}')
+	[ -n "$keystore" ] || die "could not find sq's key store path"
+	echo "$(dirname "$keystore")/revocation-certificates/$1-revocation.pgp"
+}
+
+# Prints "<primary expiry> <earliest subkey expiry> <latest subkey expiry>" as YYYY-MM-DD.
+expiries() {
+	sq inspect --cert "$1" 2>/dev/null |
+		sed -n 's/^ *Expiration time: \([0-9-]*\).*/\1/p' |
+		awk 'NR == 1 { p = lo = hi = $1; next } NR == 2 || $1 < lo { lo = $1 } NR == 2 || $1 > hi { hi = $1 } END { print p, lo, hi }'
+}
+
+subkeys() { sq inspect --cert "$1" 2>/dev/null | sed -n 's/^ *Subkey: //p'; }
+
+backup() {
+	fpr=$1
+	[ -n "$fpr" ] || die "no fingerprint given and none found in $ref"
+	say "exporting $fpr"
+	sq_pw key export --cert "$fpr" >"$tmp/secret.pgp"
+	sq cert export --cert "$fpr" >"$tmp/public.pgp"
+	cp "$(revocation_cert "$fpr")" "$tmp/revocation.pgp"
+	set -- $(expiries "$fpr")
+	say "attaching to $ref (cert expires $1, subkeys $2)"
+	op item edit "${usage_item}" --vault "${usage_vault}" \
+		"$section.fingerprint[text]=$fpr" \
+		"$section.secret\.pgp[file]=$tmp/secret.pgp" \
+		"$section.public\.pgp[file]=$tmp/public.pgp" \
+		"$section.revocation\.pgp[file]=$tmp/revocation.pgp" \
+		"$section.certExpiry[date]=$1" \
+		"$section.subkeyExpiry[date]=$2" >/dev/null
+}
+
+verify() {
+	fpr=$(fingerprint)
+	say "restoring $fpr into a throwaway sq home"
+	op read "$ref/$section/secret.pgp" >"$tmp/restored.pgp"
+	op read "$ref/$section/revocation.pgp" >"$tmp/rev.pgp"
+
+	(
+		export SEQUOIA_HOME="$tmp/home"
+		mkdir -p "$SEQUOIA_HOME"
+		sq key import "$tmp/restored.pgp" >/dev/null 2>&1
+		sq key list 2>/dev/null | grep -q "$fpr" ||
+			die "restored key does not match fingerprint $fpr"
+
+		say "checking the password unlocks it (encrypt + sign, then decrypt + verify)"
+		msg="pgp-key restore check $(date +%s)"
+		printf '%s' "$msg" | sq encrypt --for "$fpr" --without-signature >"$tmp/msg.pgp" 2>/dev/null
+		sq_pw sign --signer "$fpr" --message "$tmp/msg.pgp" >"$tmp/signed.pgp" 2>/dev/null ||
+			die "signing with the restored key failed (wrong password?)"
+		out=$(sq_pw decrypt "$tmp/msg.pgp" 2>/dev/null) ||
+			die "decrypting with the restored key failed"
+		[ "$out" = "$msg" ] || die "round trip produced different plaintext"
+		sq verify --signer "$fpr" --message "$tmp/signed.pgp" >/dev/null 2>&1 ||
+			die "signature made by the restored key did not verify"
+	)
+
+	say "checking the revocation certificate"
+	sq inspect "$tmp/rev.pgp" 2>/dev/null | grep -q "Fingerprint: $fpr" ||
+		die "revocation certificate is not for $fpr"
+	sq inspect "$tmp/rev.pgp" 2>/dev/null | grep -q 'Revoked:' ||
+		die "revocation certificate does not contain a revocation"
+
+	set -- $(expiries "$fpr")
+	say "OK: $fpr restores, unlocks, signs, decrypts; cert expires $1, subkeys $2"
+}
+
+setup() {
+	name=${usage_name:-$(git config user.name || true)}
+	email=${usage_name:-$(git config user.email || true)}
+	[ -n "$name" ] && [ -n "$email" ] || die "set --name and --email"
+
+	if op item get "$usage_item" --vault "$usage_vault" >/dev/null 2>&1; then
+		die "$ref already exists; refusing to overwrite it"
+	fi
+
+	say "creating $ref with a generated password"
+	op item create --category password --title "$usage_item" --vault "$usage_vault" \
+		--generate-password=40,letters,digits,symbols >/dev/null
+
+	say "generating key for $name <$email>"
+	password | sq key generate --own-key \
+		--new-password-file /dev/stdin \
+		--name "$name" --email "$email" \
+		--profile rfc4880 --cipher-suite cv25519 \
+		--expiration "${usage_cert_expiry}" >"$tmp/gen.txt" 2>&1
+	fpr=$(sed -n 's/^ *Fingerprint: //p' "$tmp/gen.txt" | head -n 1)
+	[ -n "$fpr" ] || die "could not read the new key's fingerprint"
+
+	# A new binding signature made in the same second as generation ties with the
+	# original one, and sq may keep either, so let the clock move on first.
+	sleep 2
+	set --
+	for sub in $(subkeys "$fpr"); do set -- "$@" --key "$sub"; done
+	sq_pw key subkey expire --cert "$fpr" "$@" --expiration "${usage_subkey_expiry}" >/dev/null 2>&1 ||
+		die "setting subkey expiry failed"
+	set -- $(expiries "$fpr")
+	[ "$3" != "$1" ] || die "subkey expiry did not take effect; run: sq key subkey expire --cert $fpr --key <SUBKEY> --expiration ${usage_subkey_expiry}"
+
+	backup "$fpr"
+	verify
+
+	echo
+	echo "Fingerprint: $fpr"
+	echo "Next: print or copy revocation.pgp from $ref somewhere offline,"
+	echo "and set git config user.signingkey $fpr"
+}
+
+case "${usage_cmd}" in
+  setup) setup ;;
+  backup) backup "${2:-$(fingerprint)}" ;;
+  verify) verify ;;
+*) die "usage: pgp-key setup | backup [FINGERPRINT] | verify" ;;
+esac
