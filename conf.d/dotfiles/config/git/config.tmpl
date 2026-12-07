@@ -43,21 +43,16 @@
   pager = "delta"
 
 [gpg]
-  format = "ssh"
-
-[gpg "ssh"]
-  {% if os() == "macos" -%}
-  program = "/Applications/1Password.app/Contents/MacOS/op-ssh-sign"
-  {% elif os() == "windows" -%}
-  program = "{{ env.USERPROFILE }}/AppData/Local/Programs/1Password/op-ssh-sign.exe"
-  {% elif os() == "linux" -%}
-  program = "/opt/1Password/op-ssh-sign"
-  {%- endif %}
+  format = "openpgp"
+  program = "sq-git-gpg"
 
 [user]
   name = "Hayden Young"
   email = "hayden@hayden.moe"
-  signingKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDkhuhfzyg7R+O62XSktHufGmmhy6FNDi/NuPPJt7bI+"
+  signingKey = "FC725884E05B9F2A2F475901BFAB2F53EC03E3EC"
+
+[sq-git-gpg]
+  passwordref = "op://Private/pgp-personal/password"
 
 # credential helpers
 [credential "https://gist.github.com"]

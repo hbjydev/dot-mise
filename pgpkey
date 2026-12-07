@@ -11,6 +11,7 @@
 #USAGE }
 #USAGE cmd "backup" help="re-export the key into the item (after expiry changes, rotation, etc.)"
 #USAGE cmd "verify" help="restore from 1Password into a throwaway sq home and prove it works"
+#USAGE cmd "sync-github" help="add the key to GitHub via gh-cli"
 #USAGE
 #USAGE flag "-v --vault <vault>" help="1Password vault name (required)" global=#true required=#true
 #USAGE flag "-i --item <item>" help="1Password item title (required)" global=#true required=#true
@@ -103,6 +104,18 @@ verify() {
 	say "OK: $fpr restores, unlocks, signs, decrypts; cert expires $1, subkeys $2"
 }
 
+sync_github() {
+	fpr=$1
+  fpr_l16=${1:(-16)}
+  say "adding $fpr (key ID $fpr_l16) to GitHub via gh-cli"
+
+  gh auth status >/dev/null 2>&1 || die "gh auth status failed; run gh auth login first"
+  gh gpg-key list 2>/dev/null | grep -q "$fpr_l16" && die "GitHub already has this key; remove it first"
+  op read "$ref/$section/public.pgp" >"$tmp/public.pgp"
+  gh gpg-key add -t "${usage_item}" "$tmp/public.pgp" >/dev/null 2>&1 ||
+    die "gh gpg-key add failed; check your GitHub account settings"
+}
+
 setup() {
 	name=${usage_name:-$(git config user.name || true)}
 	email=${usage_name:-$(git config user.email || true)}
@@ -137,6 +150,7 @@ setup() {
 
 	backup "$fpr"
 	verify
+  sync-github "$fpr"
 
 	echo
 	echo "Fingerprint: $fpr"
@@ -146,7 +160,7 @@ setup() {
 
 case "${usage_cmd}" in
   setup) setup ;;
-  backup) backup "${2:-$(fingerprint)}" ;;
+  backup) backup "$(fingerprint)" ;;
   verify) verify ;;
-*) die "usage: pgp-key setup | backup [FINGERPRINT] | verify" ;;
+  sync-github) sync_github "$(fingerprint)" ;;
 esac
