@@ -118,7 +118,7 @@ sync_github() {
 
 setup() {
 	name=${usage_name:-$(git config user.name || true)}
-	email=${usage_name:-$(git config user.email || true)}
+	email=${usage_email:-$(git config user.email || true)}
 	[ -n "$name" ] && [ -n "$email" ] || die "set --name and --email"
 
 	if op item get "$usage_item" --vault "$usage_vault" >/dev/null 2>&1; then
@@ -150,7 +150,7 @@ setup() {
 
 	backup "$fpr"
 	verify
-  sync-github "$fpr"
+  sync_github "$fpr"
 
 	echo
 	echo "Fingerprint: $fpr"
