@@ -1,3 +1,10 @@
 [user]
   email = "hayden@bitshift.systems"
-  signingKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIIXSOrC6T+CehzCLzIeJ9///AKdHdVkSGRRnHi685+f"
+  signingKey = "7BA726F1B51365A499D7E68C0B55309C22FE49A9"
+
+[gpg]
+  format = "openpgp"
+  program = "sq-git-gpg"
+
+[sq-git-gpg]
+  passwordref = "op://Bitshift Systems/pgp-bitshift/password"
