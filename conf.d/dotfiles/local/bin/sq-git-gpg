@@ -1,0 +1,67 @@
+#!/bin/sh
+# git gpg.program shim backed by Sequoia's sq.
+#
+# git invokes:
+#   sign:   <prog> --status-fd=2 -bsau <key>                         (payload on stdin)
+#   verify: <prog> --keyid-format=long --status-fd=1 --verify <sig> - (payload on stdin)
+# and reads GnuPG-style "[GNUPG:]" status lines from the given fd.
+
+set -eu
+
+mode=
+key=
+sig=
+status_fd=2
+
+while [ $# -gt 0 ]; do
+	case $1 in
+		--status-fd=*) status_fd=${1#--status-fd=} ;;
+		-bsau) mode=sign; key=$2; shift ;;
+		--verify) mode=verify; sig=$2; shift ;;
+	esac
+	shift
+done
+
+# git matches status lines as "\n[GNUPG:] ...", so the first one needs a newline before it.
+printf '\n' >&"$status_fd"
+
+status() {
+	printf '[GNUPG:] %s\n' "$*" >&"$status_fd"
+}
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT INT TERM
+
+case $mode in
+sign)
+	cat >"$tmp/payload"
+	sq sign --signer "$key" --signature-file "$tmp/sig" "$tmp/payload" >&2
+	status "SIG_CREATED D 22 10 00 $(date +%s) $key"
+	cat "$tmp/sig"
+	;;
+verify)
+	cat >"$tmp/payload"
+	if sq verify --signature-file "$sig" "$tmp/payload" >/dev/null 2>"$tmp/out"; then
+		ok=1
+	else
+		ok=0
+	fi
+	cat "$tmp/out" >&2
+	fpr=$(sed -n 's/.*signature made by \([0-9A-F]\{40,64\}\).*/\1/p' "$tmp/out" | head -n 1)
+	uid=$(sed -n 's/.*signature made by [0-9A-F]\{40,64\} (\(.*\))\.\{0,1\}$/\1/p' "$tmp/out" | head -n 1)
+	keyid=$(printf '%s' "$fpr" | tail -c 16)
+	if [ "$ok" = 1 ] && [ -n "$fpr" ]; then
+		status "GOODSIG $keyid ${uid:-$fpr}"
+		now=$(date +%s)
+		status "VALIDSIG $fpr $(date -u +%Y-%m-%d) $now 0 4 0 22 10 00 $fpr"
+		status "TRUST_FULLY 0 pgp"
+	else
+		status "BADSIG ${keyid:-0000000000000000} ${uid:-unknown}"
+		exit 1
+	fi
+	;;
+*)
+	echo "sq-git-gpg: unsupported invocation" >&2
+	exit 2
+	;;
+esac

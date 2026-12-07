@@ -1,3 +1,7 @@
 [user]
   email = "hyoung@acquired.com"
-  signingKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKperQ5P9ZyzYq2ZR9nQQMbiJqnJxw8X0z5KO7F4v2qu"
+  signingKey = "C54B868ED32856260DED0566C0757AC9E2D7A97D"
+
+[gpg]
+  format = "openpgp"
+  program = "sq-git-gpg"
