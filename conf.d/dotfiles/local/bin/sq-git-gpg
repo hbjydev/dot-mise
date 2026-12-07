@@ -5,6 +5,9 @@
 #   sign:   <prog> --status-fd=2 -bsau <key>                         (payload on stdin)
 #   verify: <prog> --keyid-format=long --status-fd=1 --verify <sig> - (payload on stdin)
 # and reads GnuPG-style "[GNUPG:]" status lines from the given fd.
+#
+# Optional: fetch the key's password from 1Password instead of prompting:
+#   git config --global sq-git-gpg.passwordref "op://<vault>/<item>/password"
 
 set -eu
 
@@ -35,7 +38,13 @@ trap 'rm -rf "$tmp"' EXIT INT TERM
 case $mode in
 sign)
 	cat >"$tmp/payload"
-	sq sign --signer "$key" --signature-file "$tmp/sig" "$tmp/payload" >&2
+	ref=$(git config --get sq-git-gpg.passwordref || true)
+	if [ -n "$ref" ] && pw=$(op read --no-newline "$ref"); then
+		printf '%s' "$pw" | sq --password-file /dev/stdin \
+			sign --signer "$key" --signature-file "$tmp/sig" "$tmp/payload" >&2
+	else
+		sq sign --signer "$key" --signature-file "$tmp/sig" "$tmp/payload" >&2
+	fi
 	status "SIG_CREATED D 22 10 00 $(date +%s) $key"
 	cat "$tmp/sig"
 	;;

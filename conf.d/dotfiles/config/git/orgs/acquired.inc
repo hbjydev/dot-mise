@@ -5,3 +5,6 @@
 [gpg]
   format = "openpgp"
   program = "sq-git-gpg"
+
+[sq-git-gpg]
+  passwordref = "op://Acquired.com/pgp-acquired/password"
