@@ -1,5 +1,5 @@
 [bootstrap.packages]
-# MacOS
+"brew:curl" = "latest"
 "brew-cask:1password" = "latest"
 "brew-cask:1password-cli" = "latest"
 "brew-cask:discord" = "latest"
