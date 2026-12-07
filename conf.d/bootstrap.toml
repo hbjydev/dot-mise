@@ -11,5 +11,6 @@ adopt = true
 "brew:git" = "latest"
 "brew:gnu-getopt" = "latest"
 "brew:sequoia-sq" = "latest"
+"brew:sequoia-chameleon-gnupg" = "latest"
 "brew:tree-sitter" = "latest"
 "brew:tree-sitter-cli" = "latest"
