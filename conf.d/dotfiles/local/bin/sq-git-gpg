@@ -1,29 +1,34 @@
-#!/bin/sh
-# git gpg.program shim backed by Sequoia's sq.
-#
-# git invokes:
-#   sign:   <prog> --status-fd=2 -bsau <key>                         (payload on stdin)
-#   verify: <prog> --keyid-format=long --status-fd=1 --verify <sig> - (payload on stdin)
-# and reads GnuPG-style "[GNUPG:]" status lines from the given fd.
-#
-# Optional: fetch the key's password from 1Password instead of prompting:
-#   git config --global sq-git-gpg.passwordref "op://<vault>/<item>/password"
-
+#!/usr/bin/env -S usage bash
+#USAGE name "sq-git-gpg"
+#USAGE bin "sq-git-gpg"
+#USAGE about "git gpg.program shim backed by Sequoia's sq"
+#USAGE long_about """
+#USAGE git invokes:
+#USAGE   sign:   <prog> --status-fd=2 -bsau <key>                          (payload on stdin)
+#USAGE   verify: <prog> --keyid-format=long --status-fd=1 --verify <sig> -  (payload on stdin)
+#USAGE and reads GnuPG-style "[GNUPG:]" status lines from the given fd.
+#USAGE """
+#USAGE
+#USAGE config {
+#USAGE   source "git" name="git config" doc_hint="git config `{key}`" set_hint="git config --global {key} {value}"
+#USAGE   prop "passwordref" help="1Password ref for the key's password, e.g. op://<vault>/<item>/password; prompts if unset" {
+#USAGE     source "git" "sq-git-gpg.passwordref"
+#USAGE   }
+#USAGE }
+#USAGE
+#USAGE flag "--status-fd <fd>" help="fd to write [GNUPG:] status lines to" default="2"
+#USAGE flag "--keyid-format <format>" help="ignored; always long"
+#USAGE flag "-b --detach-sign" help="make a detached signature"
+#USAGE flag "-s --sign" help="sign the payload on stdin"
+#USAGE flag "-a --armor" help="ignored; sq always armours"
+#USAGE flag "-u --local-user <key>" help="key to sign with"
+#USAGE flag "--verify <sig>" help="verify the payload on stdin against this signature file"
+#USAGE arg "[payload]" help="ignored; the payload is always read from stdin"
 set -eu
 
-mode=
-key=
-sig=
-status_fd=2
-
-while [ $# -gt 0 ]; do
-	case $1 in
-		--status-fd=*) status_fd=${1#--status-fd=} ;;
-		-bsau) mode=sign; key=$2; shift ;;
-		--verify) mode=verify; sig=$2; shift ;;
-	esac
-	shift
-done
+status_fd=${usage_status_fd}
+key=${usage_local_user:-}
+sig=${usage_verify:-}
 
 # git matches status lines as "\n[GNUPG:] ...", so the first one needs a newline before it.
 printf '\n' >&"$status_fd"
@@ -35,9 +40,9 @@ status() {
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT INT TERM
 
-case $mode in
-sign)
+sign() {
 	cat >"$tmp/payload"
+	# usage only documents the git source; reading it is on us.
 	ref=$(git config --get sq-git-gpg.passwordref || true)
 	if [ -n "$ref" ] && pw=$(op read --no-newline "$ref"); then
 		printf '%s' "$pw" | sq --password-file /dev/stdin \
@@ -47,8 +52,9 @@ sign)
 	fi
 	status "SIG_CREATED D 22 10 00 $(date +%s) $key"
 	cat "$tmp/sig"
-	;;
-verify)
+}
+
+verify() {
 	cat >"$tmp/payload"
 	if sq verify --signature-file "$sig" "$tmp/payload" >/dev/null 2>"$tmp/out"; then
 		ok=1
@@ -58,19 +64,22 @@ verify)
 	cat "$tmp/out" >&2
 	fpr=$(sed -n 's/.*signature made by \([0-9A-F]\{40,64\}\).*/\1/p' "$tmp/out" | head -n 1)
 	uid=$(sed -n 's/.*signature made by [0-9A-F]\{40,64\} (\(.*\))\.\{0,1\}$/\1/p' "$tmp/out" | head -n 1)
-	keyid=$(printf '%s' "$fpr" | tail -c 16)
+	keyid=${fpr: -16}
 	if [ "$ok" = 1 ] && [ -n "$fpr" ]; then
 		status "GOODSIG $keyid ${uid:-$fpr}"
-		now=$(date +%s)
-		status "VALIDSIG $fpr $(date -u +%Y-%m-%d) $now 0 4 0 22 10 00 $fpr"
+		status "VALIDSIG $fpr $(date -u +%Y-%m-%d) $(date +%s) 0 4 0 22 10 00 $fpr"
 		status "TRUST_FULLY 0 pgp"
 	else
 		status "BADSIG ${keyid:-0000000000000000} ${uid:-unknown}"
 		exit 1
 	fi
-	;;
-*)
+}
+
+if [ -n "$sig" ]; then
+	verify
+elif [ -n "$key" ] && [ -n "${usage_sign:-}" ] && [ -n "${usage_detach_sign:-}" ]; then
+	sign
+else
 	echo "sq-git-gpg: unsupported invocation" >&2
 	exit 2
-	;;
-esac
+fi
