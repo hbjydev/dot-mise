@@ -10,6 +10,7 @@
 #USAGE   flag "-S --subkey-expiry <expiry>" help="how long until the primary key expires" default="1y"
 #USAGE }
 #USAGE cmd "backup" help="re-export the key into the item (after expiry changes, rotation, etc.)"
+#USAGE cmd "restore" help="import the key from 1Password into sq's key store on this machine"
 #USAGE cmd "verify" help="restore from 1Password into a throwaway sq home and prove it works"
 #USAGE cmd "sync-github" help="add the key to GitHub via gh-cli"
 #USAGE
@@ -104,6 +105,37 @@ verify() {
 	say "OK: $fpr restores, unlocks, signs, decrypts; cert expires $1, subkeys $2"
 }
 
+restore() {
+	fpr=$(fingerprint)
+	[ -n "$fpr" ] || die "no fingerprint found in $ref"
+	say "restoring $fpr into sq's key store"
+	op read "$ref/$section/secret.pgp" >"$tmp/secret.pgp"
+	op read "$ref/$section/revocation.pgp" >"$tmp/revocation.pgp"
+
+	sq key import "$tmp/secret.pgp" >/dev/null 2>&1 || die "sq key import failed"
+	sq key list 2>/dev/null | grep -q "$fpr" ||
+		die "restored key does not match fingerprint $fpr"
+
+	# Same as --own-key at generation time: authenticate our user IDs and trust
+	# the key as an introducer.
+	sq pki link authorize --unconstrained --cert "$fpr" --all >/dev/null 2>&1 ||
+		die "marking $fpr as your own key failed"
+
+	rev=$(revocation_cert "$fpr")
+	mkdir -p "$(dirname "$rev")"
+	cp "$tmp/revocation.pgp" "$rev"
+
+	say "checking the password unlocks it"
+	# stdin is taken by the password, so the message has to come from a file.
+	printf 'pgp-key restore check' >"$tmp/msg.txt"
+	sq_pw sign --signer "$fpr" --message "$tmp/msg.txt" >/dev/null 2>&1 ||
+		die "signing with the restored key failed (wrong password?)"
+
+	set -- $(expiries "$fpr")
+	say "OK: $fpr restored; cert expires $1, subkeys $2"
+	echo "Next: git config user.signingkey $fpr"
+}
+
 sync_github() {
 	fpr=$1
   fpr_l16=${1:(-16)}
@@ -161,6 +193,7 @@ setup() {
 case "${usage_cmd}" in
   setup) setup ;;
   backup) backup "$(fingerprint)" ;;
+  restore) restore ;;
   verify) verify ;;
   sync-github) sync_github "$(fingerprint)" ;;
 esac
