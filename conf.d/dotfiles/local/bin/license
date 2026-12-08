@@ -1,3 +1,15 @@
-#!/usr/bin/env bash
+#!/usr/bin/env usage bash
+#USAGE bin "license"
+#USAGE about "Fetch a license from GitHub and save it to a file"
+#USAGE
+#USAGE arg "<license>" help="The license to fetch" default="apache-2.0"
+#USAGE flag "-l --list" help="List available licenses" exclusive=#true
+#USAGE flag "-o --output <output>" help="Output file" default="./LICENSE"
 set -euo pipefail
-curl -SL "api.github.com/licenses/$1" | jq -r .body > LICENSE
+
+if [[ "${usage_list:-}" == "true" ]]; then
+  gh api licenses -q '.[] | .key + " (" + .name + ")"'
+  exit 0
+fi
+
+gh api "licenses/${usage_license}" -q .body > "${usage_output}"

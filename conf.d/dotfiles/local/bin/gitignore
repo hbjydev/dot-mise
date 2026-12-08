@@ -1,3 +1,23 @@
-#!/usr/bin/env bash
+#!/usr/bin/env usage bash
+#USAGE bin "gitignore"
+#USAGE about "Fetch a gitignore template from GitHub and save it to a file"
+#USAGE
+#USAGE arg "<template>..." help="The gitignore template(s) to fetch" var=#true
+#USAGE flag "-l --list" help="List available gitignore templates" exclusive=#true
+#USAGE flag "-o --output <output>" help="Output file" default="./.gitignore"
 set -euo pipefail
-curl -SL "toptal.com/developers/gitignore/api/$1" > .gitignore
+
+if [[ "${usage_list:-}" == "true" ]]; then
+  gh api gitignore/templates | jq -r '.[]'
+  exit 0
+fi
+
+eval "templates=($usage_template)"
+echo -n "" > "${usage_output}"
+for t in "${templates[@]}"; do
+  echo "######" >> "${usage_output}"
+  echo "# ${t}" >> "${usage_output}"
+  echo "######" >> "${usage_output}"
+  echo "" >> "${usage_output}"
+  gh api gitignore/templates/${t} -q .source >> "${usage_output}"
+done
