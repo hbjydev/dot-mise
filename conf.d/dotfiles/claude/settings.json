@@ -13,6 +13,9 @@
         "mise.jdx.dev",
         "mise-versions.jdx.dev"
       ]
+    },
+    "filesystem": {
+      "allowWrite": ["~/.cache/mise"]
     }
   },
 
