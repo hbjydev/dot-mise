@@ -1,4 +1,4 @@
-#!/usr/bin/env usage bash
+#!/usr/bin/env -S usage bash
 #USAGE bin "license"
 #USAGE about "Fetch a license from GitHub and save it to a file"
 #USAGE
