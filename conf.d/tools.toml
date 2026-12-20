@@ -3,7 +3,7 @@ CLOUDSDK_PYTHON = { value = "{{ tools.python.path }}/bin/python3", tools = true 
 
 [tools]
 # languages
-node = "24.24.0"
+node = "26.15.1"
 fnox = "latest"
 pitchfork = { version = "2.39.0", workflow = "release.yml@refs/heads/main" }
 uv = "0.13.17"
